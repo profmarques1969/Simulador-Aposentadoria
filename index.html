@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quando me aposento (professor RJ)</title>
+<meta name="claude:search" content="Calculadora de aposentadoria para professor servidor do Estado do Rio de Janeiro. A pessoa informa datas e tempos de contribuição e vê, para cada regra, a data estimada, quanto falta e o que ainda está pendente.">
+<style>
+:root{--bg:#f4f6f8;--card:#fff;--tx:#17212b;--mu:#5b6875;--ln:#d5dce3;--ac:#0b5c8e;--ok:#1d7a46;--wa:#8a5a00}
+@media(prefers-color-scheme:dark){:root{--bg:#10161c;--card:#1a232c;--tx:#e8edf2;--mu:#9dabb8;--ln:#31404d;--ac:#6cbcec;--ok:#6fd39b;--wa:#e8bb60;color-scheme:dark}}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.45 system-ui,sans-serif}
+main{max-width:640px;margin:auto;padding:16px}h1{font-size:1.45rem;margin:.2em 0}h2{font-size:1.1rem;margin:0 0 .4em}
+.card{background:var(--card);border:1px solid var(--ln);border-radius:12px;padding:14px;margin:12px 0}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body><main>
+<style>p{margin:.4em 0}.mu{color:var(--mu);font-size:.88rem}
+label{display:block;margin:10px 0 3px;font-weight:600;font-size:.93rem}
+input,select,button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--ln);border-radius:8px;padding:9px;box-sizing:border-box;width:100%}
+.tri{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.tri span{font-size:.8rem;color:var(--mu)}
+button{background:var(--ac);color:var(--card);border:0;font-weight:700;margin-top:16px}
+summary{cursor:pointer;font-weight:600;margin-top:12px}
+.data{font-size:1.5rem;font-weight:700;color:var(--ac)}.ok{color:var(--ok);font-weight:700}.wa{color:var(--wa)}#erro{color:var(--wa);font-weight:600}</style>
+<h1>Quando posso me aposentar?</h1>
+<p class="mu">Professor efetivo do Estado do RJ, incluindo Faetec. Estimativa pelas regras da EC 90/2021 e da LC 195/2021. Seus dados não são enviados nem salvos.</p>
+<form id="f" class="card" novalidate>
+<label for="sexo">Sexo</label><select id="sexo"><option value="">Escolha</option><option value="F">Mulher</option><option value="M">Homem</option></select>
+<label for="nasc">Data de nascimento</label><input type="date" id="nasc">
+<label for="ing">Ingresso no serviço público como efetivo (sem interrupção desde então)</label><input type="date" id="ing">
+<label for="cargo">Posse no cargo atual de professor</label><input type="date" id="cargo">
+<details><summary>Tempo anterior ao ingresso</summary>
+<p class="mu">Informe o que pode ser averbado, sem contar o mesmo período duas vezes.</p><div id="ant"></div></details>
+<details><summary>Períodos a descontar (em dias)</summary><div id="desc"></div></details>
+<button type="submit">Calcular</button><p id="erro" role="alert"></p>
+</form>
+<section id="res" aria-live="polite"></section>
+<p class="mu">Considera que, de hoje em diante, você continuará contribuindo e em magistério na educação infantil, fundamental ou média. Nos pontos, soma a idade com todo o tempo de contribuição. Não substitui a simulação oficial do RH ou do Rioprevidência.</p>
+<script id="calc">
+const DIA=864e5, CORTE=Date.UTC(2022,0,1);
+const dt=s=>{const[a,m,d]=s.split('-').map(Number);return Date.UTC(a,m-1,d)};
+const mais=(t,anos)=>{const d=new Date(t);return Date.UTC(d.getUTCFullYear()+anos,d.getUTCMonth(),d.getUTCDate())};
+const dias=(a,b)=>Math.max(0,Math.round((b-a)/DIA));
+function calcular(p){
+  const h=p.sexo==='M', contr=h?30:25, ing=p.ing;
+  const base=t=>dias(ing,t);
+  const lic=t=>p.licA+(t>CORTE?p.licD:0), fora=t=>p.foraA+(t>CORTE?p.foraD:0);
+  const tempo=t=>p.magPub+p.magPriv+p.outPub+p.outPriv+Math.max(0,base(t)-lic(t));
+  const mag=t=>p.magPub+p.magPriv+Math.max(0,base(t)-lic(t)-fora(t));
+  const pub=t=>p.magPub+p.outPub+Math.max(0,base(t)-lic(t));
+  const idade=(n,t)=>t>=mais(p.nasc,n);
+  const comuns=(t,serv)=>[['tempo de serviço público',pub(t)>=serv*365],['tempo no cargo atual',t>=mais(p.cargo,5)]];
+  const pontos=t=>{const a=new Date(t).getUTCFullYear();return Math.min((h?88:78)+(a>=2023?Math.floor((a-2023)/2)+1:0),h?98:90)};
+  const soma=t=>(dias(p.nasc,t)+tempo(t))/365;
+  const falta=Math.max(0,contr*365-mag(CORTE)), exig=contr*365+Math.ceil(falta*0.2-1e-9);
+  const rPontos=min=>t=>[['idade mínima',idade(min||(t>=Date.UTC(2025,0,1)?(h?57:52):(h?56:51)),t)],['tempo de magistério',mag(t)>=contr*365],['pontuação',soma(t)>=pontos(t)],...comuns(t,20)];
+  const rPedagio=t=>[['idade mínima',idade(h?55:50,t)],['magistério com pedágio',mag(t)>=exig],...comuns(t,20)];
+  const rNova=t=>[['idade mínima',idade(h?60:57,t)],['25 anos de magistério',mag(t)>=25*365],...comuns(t,10)];
+  const achar=regra=>{let t=Math.max(CORTE,ing),antes=null;
+    for(let i=0;i<30000;i++,t+=DIA){const r=regra(t),nao=r.filter(x=>!x[1]).map(x=>x[0]);
+      if(!nao.length)return{data:t,trava:antes};antes=nao}
+    return{data:null}};
+  const out=[], antigo=ing<CORTE, ate2003=ing<=Date.UTC(2003,11,31);
+  const media80='Média dos 80% maiores salários desde 07/1994, limitada ao salário do cargo. Sem paridade.';
+  const integ='Último salário do cargo, com paridade.';
+  if(antigo){
+    if(ate2003){
+      out.push({nome:'Pontos com salário integral',valor:integ,...achar(rPontos(h?60:57))});
+      out.push({nome:'Pontos pela média (idade menor)',valor:media80,...achar(rPontos())});
+    } else out.push({nome:'Transição por pontos',valor:media80,...achar(rPontos())});
+    out.push({nome:'Transição com pedágio de 20%',valor:ate2003?integ:media80,nota:'Pedágio calculado: '+(exig-contr*365)+' dias.',...achar(rPedagio)});
+  }
+  const nova=achar(rNova);
+  if(nova.data){const perc=60+2*Math.max(0,Math.floor(tempo(nova.data)/365)-20);nova.valor=perc+'% da média de todos os salários desde 07/1994, se sair nessa data. Sem paridade.'}
+  out.push({nome:antigo?'Regra nova (LC 195)':'Regra da LC 195',...nova});
+  return{regras:out,compulsoria:mais(p.nasc,75),adquirido:antigo&&mag(CORTE)>=contr*365&&mais(p.nasc,h?55:50)<CORTE};
+}
+if(typeof module!=='undefined')module.exports={calcular,dt,mais};
+</script>
+<script>
+const $=id=>document.getElementById(id);
+const ant=[['magPub','Magistério básico em escola pública'],['magPriv','Magistério básico em escola particular'],['outPub','Outra função no serviço público'],['outPriv','Outro trabalho (INSS)']];
+$('ant').innerHTML=ant.map(([k,n])=>`<label>${n}</label><div class="tri">${['anos','meses','dias'].map(u=>`<span>${u}<input type="number" min="0" inputmode="numeric" id="${k}_${u}" aria-label="${n}: ${u}"></span>`).join('')}</div>`).join('');
+const desc=[['licA','Sem contribuição, até 2021'],['licD','Sem contribuição, de 2022 até hoje'],['foraA','Fora do magistério básico, até 2021 (desde o ingresso)'],['foraD','Fora do magistério básico, de 2022 até hoje']];
+$('desc').innerHTML=desc.map(([k,n])=>`<label for="${k}">${n}</label><input type="number" min="0" inputmode="numeric" id="${k}">`).join('');
+const num=id=>Math.max(0,Math.floor(+$(id).value||0));
+const fmt=t=>new Date(t).toLocaleDateString('pt-BR',{timeZone:'UTC'});
+function quanto(a,b){let x=new Date(a),y=new Date(b),an=y.getUTCFullYear()-x.getUTCFullYear(),m=y.getUTCMonth()-x.getUTCMonth(),d=y.getUTCDate()-x.getUTCDate();
+  if(d<0){m--;d+=new Date(Date.UTC(y.getUTCFullYear(),y.getUTCMonth(),0)).getUTCDate();if(d<0)d=0}if(m<0){an--;m+=12}
+  const q=(n,s,pl)=>n?n+' '+(n>1?pl:s):'';return[q(an,'ano','anos'),q(m,'mês','meses'),q(d,'dia','dias')].filter(Boolean).join(', ')}
+$('f').addEventListener('submit',e=>{e.preventDefault();$('erro').textContent='';$('res').innerHTML='';
+  const erro=m=>$('erro').textContent=m;
+  if(!$('sexo').value||!$('nasc').value||!$('ing').value||!$('cargo').value)return erro('Preencha sexo e as três datas.');
+  const p={sexo:$('sexo').value,nasc:dt($('nasc').value),ing:dt($('ing').value),cargo:dt($('cargo').value)};
+  if(p.nasc<Date.UTC(1930,0,1)||p.ing<mais(p.nasc,16)||p.cargo<p.ing)return erro('Confira as datas: o ingresso vem depois do nascimento, e a posse atual não pode ser anterior ao ingresso.');
+  ant.forEach(([k])=>p[k]=num(k+'_anos')*365+num(k+'_meses')*30+num(k+'_dias'));desc.forEach(([k])=>p[k]=num(k));
+  const n=new Date(),hoje=Date.UTC(n.getFullYear(),n.getMonth(),n.getDate()),r=calcular(p);
+  r.regras.sort((a,b)=>(a.data??9e15)-(b.data??9e15));
+  let html=r.adquirido?'<div class="card wa">Você pode ter direito adquirido a uma regra anterior a 2022, que este app não calcula. Consulte o RH.</div>':'';
+  html+=r.regras.map(x=>{if(!x.data)return`<div class="card"><h2>${x.nome}</h2><p>Não alcançada com esses dados.</p></div>`;
+    const ja=x.data<=hoje;
+    return`<div class="card"><h2>${x.nome}</h2><div class="data">${fmt(x.data)}</div><p class="${ja?'ok':''}">${ja?'Pelos dados informados, os requisitos já estão cumpridos.':'Faltam '+quanto(hoje,x.data)}</p>${!ja&&x.trava?`<p>Último requisito a cumprir: <b>${x.trava.join(' e ')}</b></p>`:''}<p class="mu">${x.valor}${x.nota?' '+x.nota:''}</p>${x.data>r.compulsoria?'<p class="wa">Data posterior à aposentadoria compulsória.</p>':''}</div>`}).join('');
+  html+=`<p class="mu">Aposentadoria compulsória (75 anos): ${fmt(r.compulsoria)}.</p>`;
+  $('res').innerHTML=html;$('res').scrollIntoView({behavior:'smooth'});
+});
+</script></main></body></html>
